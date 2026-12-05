@@ -188,3 +188,28 @@ runs:
       run: |
         SYMBOL_LIST=android/abi_gki_aarch64_xiaomi
         echo "device_find_any_child" >> $SYMBOL_LIST
+
+    - name: Apply tapas (Redmi Note 12 4G) GKI device fixes
+      if: inputs.version == 'android13-5.15'
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      run: |
+        set -euo pipefail
+        # Ported from chickendrop89/device_xiaomi_gemstones-kernel (ChicKernel):
+        #  - revert "of: property: fix typo in io-channels" (sm5602 fuel gauge
+        #    and dwc3-msm io-channel lookups break from 5.15.149 onward)
+        #  - revert "usb: dwc3: Issue core soft reset before enabling run/stop"
+        #    (USB / USB tethering breaks from 5.15.149 onward)
+        #  - filter vendor module debug spam in printk (gated by
+        #    CONFIG_SUPPRESS_VENDOR_MODULE_DEBUGGING=y from the misc fragment)
+        #  - redirect mi_thermald's low-battery hotplug from E- to P-cores
+        for p in "${{ github.workspace }}/.github/patches/tapas"/tapas-*.patch; do
+          echo "[*] applying $(basename "$p")"
+          patch -p1 --no-backup-if-mismatch < "$p"
+        done
+        REJ="$(find . -name '*.rej' -print -quit)"
+        if [ -n "$REJ" ]; then
+          echo "ERROR: tapas device fixes left rejects ($REJ)" >&2
+          exit 1
+        fi
+
