@@ -70,7 +70,12 @@ runs:
         mkdir -p "$module_dir/bin"
         install -m 0755 "$source_dir/bin/nm-arm64" "$module_dir/bin/nm-arm64"
         install -m 0755 "$source_dir/bin/nm-arm" "$module_dir/bin/nm-arm"
-        sed -i "s/^versionCode=.*/versionCode=1/" "$module_dir/module.prop"
+        # The metamodule is built for the exact kernel-side integration commit,
+        # so it must not advertise upstream's update.json: that points at the
+        # latest release tag, which can be older than this commit (and would
+        # mismatch the kernel hooks). Keep a concrete versionCode instead.
+        sed -i "s/^versionCode=.*/versionCode=785/" "$module_dir/module.prop"
+        sed -i '/^updateJson=/d' "$module_dir/module.prop"
         printf '%s\n' "$actual_commit" > "$module_dir/NOMOUNT_SOURCE_COMMIT"
         (
           cd "$module_dir"
