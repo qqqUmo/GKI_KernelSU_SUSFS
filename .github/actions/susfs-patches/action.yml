@@ -220,6 +220,12 @@ runs:
             python3 "${{ github.workspace }}/.github/scripts/susfs_618_namespace_mnt_t_flags.py" \
               "$PWD" "50_add_susfs_in_gki-${{ inputs.version }}.patch"
           fi
+          # 5.15.227 backported `if (error) goto out_path;` into vfs_statx(),
+          # which the fs/stat.c hunk does not expect. Fold it into the hunk
+          # context; no-op on older sublevels without the guard.
+          if [ "${{ inputs.version }}" = "android13-5.15" ]; then
+            python3 "${{ github.workspace }}/.github/scripts/susfs_515_stat_error_guard.py" "$PWD"
+          fi
           # Deliberately no --forward (PR #342 uses --batch --forward here):
           # a reversed/already-applied hunk must fail loudly, not be skipped.
           patch -p1 < 50_add_susfs_in_gki-${{ inputs.version }}.patch
