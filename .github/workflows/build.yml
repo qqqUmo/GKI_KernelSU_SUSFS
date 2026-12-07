@@ -377,6 +377,13 @@ jobs:
           sublevel: ${{ steps.extract.outputs.sublevel }}
           variant: ${{ inputs.variant }}
 
+      - name: Setup KProfiles
+        # Vendors beakthoven/Kprofiles into drivers/misc and enables
+        # CONFIG_KPROFILES; the KProfiles settings app drives it through
+        # /sys/kernel/kprofiles/kp_mode.
+        if: contains(inputs.feature_set, 'KProfiles') || inputs.feature_set == 'All'
+        uses: ./.github/actions/kprofiles
+
       # DISABLED: the BPF stack (BTF + eBPF + FUSE-BPF) is off until there is a
       # concrete need for it. Most of it is already in stock GKI (BPF_SYSCALL,
       # DEBUG_INFO_BTF, FUSE_FS are =y on 5.15+), so the action was mainly adding

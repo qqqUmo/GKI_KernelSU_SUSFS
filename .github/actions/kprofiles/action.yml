@@ -1,0 +1,60 @@
+name: 'Setup KProfiles'
+description: 'Vendor the Kprofiles driver into drivers/misc and enable CONFIG_KPROFILES'
+inputs:
+  kprofiles_commit:
+    description: 'beakthoven/Kprofiles commit to vendor'
+    required: false
+    # kp: Rename for username change and update copyright year (2025-03-24)
+    default: '82441dbf8131527c90048f46be58ae9cdb463df3'
+
+runs:
+  using: "composite"
+  steps:
+    - name: Vendor the Kprofiles driver
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      env:
+        KP_COMMIT: ${{ inputs.kprofiles_commit }}
+      run: |
+        set -euo pipefail
+        DEST=drivers/misc/kprofiles
+        [ -d "$DEST" ] && { echo "$DEST already present"; exit 0; }
+        retry() {
+          local n=0
+          until [ "$n" -ge 5 ]; do "$@" && return 0; n=$((n + 1)); sleep 5; done
+          return 1
+        }
+        rm -rf "$DEST"
+        retry git clone --no-checkout https://github.com/beakthoven/Kprofiles.git "$DEST"
+        retry git -C "$DEST" fetch --depth=1 origin "$KP_COMMIT"
+        git -C "$DEST" checkout --detach "$KP_COMMIT"
+        [ "$(git -C "$DEST" rev-parse HEAD)" = "$KP_COMMIT" ] || \
+          { echo "Kprofiles clone HEAD mismatch" >&2; exit 1; }
+        rm -rf "$DEST/.git" "$DEST/.github"
+        echo "[+] Kprofiles $KP_COMMIT vendored into $DEST"
+
+    - name: Hook the driver into drivers/misc
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      run: |
+        set -euo pipefail
+        if ! grep -qF 'drivers/misc/kprofiles/Kconfig' drivers/misc/Kconfig; then
+          printf '\nsource "drivers/misc/kprofiles/Kconfig"\n' >> drivers/misc/Kconfig
+        fi
+        if ! grep -qF 'CONFIG_KPROFILES' drivers/misc/Makefile; then
+          printf '\nobj-$(CONFIG_KPROFILES) += kprofiles/\n' >> drivers/misc/Makefile
+        fi
+        grep -qF 'config KPROFILES' drivers/misc/kprofiles/Kconfig || \
+          { echo "::error title=kprofiles::vendored tree has no KPROFILES Kconfig entry" >&2; exit 1; }
+        echo "[+] drivers/misc wired for Kprofiles"
+
+    - name: Enable the KProfiles config
+      # Fragment entries are only requested for symbols the tree declares, and
+      # the append script warns (rather than fails) otherwise.
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      run: |
+        set -euo pipefail
+        python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
+          "${{ github.action_path }}/kprofiles.fragment" \
+          --dest wild_defconfig.fragment --label kprofiles
