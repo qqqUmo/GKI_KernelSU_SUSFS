@@ -1,3 +1,6 @@
-# BBRv3 congestion control; the Kconfig entry comes from the patch, so this
-# entry only exists in a tree where the patch landed.
+# BBRv3 congestion control; the Kconfig entries come from the patch, so this
+# fragment only lands in a tree where the patch did.
 CONFIG_TCP_CONG_BBR3=y
+CONFIG_DEFAULT_BBR3=y
+# CONFIG_DEFAULT_BBR is not set
+CONFIG_DEFAULT_TCP_CONG="bbr3"

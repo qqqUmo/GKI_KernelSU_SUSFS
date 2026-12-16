@@ -4,6 +4,8 @@ CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_KALLSYMS=y
 CONFIG_KALLSYMS_ALL=y
 CONFIG_SUPPRESS_VENDOR_MODULE_DEBUGGING=y
+# Let unbound workqueues pick power-efficient mode by default.
+CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
   # Container CPU limits (cpu.max / cgroup v2 CPU bandwidth).
   #
   # Unlike fanotify this needs no port: CONFIG_CFS_BANDWIDTH touches

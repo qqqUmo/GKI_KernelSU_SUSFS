@@ -90,6 +90,10 @@ on:
         description: "Networking"
         type: boolean
         default: true
+      use_bbrv3:
+        description: "BBRv3 + PLB (5.15 android13 lts; sets default cc to bbr3)"
+        type: boolean
+        default: false
       use_ds:
         description: "DroidSpaces"
         type: boolean
@@ -552,10 +556,11 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ]; then
             F_SUSFS=true;  F_NOMOUNT=true; F_BBG=true;  F_NET=true
             F_DS=true;     F_USBA=true;    F_NTSYNC=true; F_PTRACE=true; F_UNICODE=true
-            F_KPROFILES=true; F_PERF=false; F_MISC=true
+            F_KPROFILES=true; F_PERF=false; F_MISC=true; F_BBRV3=false
           else
             F_SUSFS="${{ inputs.use_susfs }}";   F_NOMOUNT="${{ inputs.use_nomount }}"
             F_BBG="${{ inputs.use_bbg }}";        F_NET="${{ inputs.use_net }}"
+            F_BBRV3="${{ inputs.use_bbrv3 }}"
             F_DS="${{ inputs.use_ds }}";          F_USBA="${{ inputs.use_usba }}"
             F_NTSYNC="${{ inputs.use_ntsync }}"
             F_PTRACE="${{ inputs.use_ptrace }}";  F_UNICODE="${{ inputs.use_unicode }}"
@@ -568,6 +573,7 @@ jobs:
           [ "$F_NOMOUNT" = "true" ] && FEATURES="${FEATURES}NoMount+"
           [ "$F_BBG" = "true" ] && FEATURES="${FEATURES}BBG+"
           [ "$F_NET" = "true" ] && FEATURES="${FEATURES}NET+"
+          [ "$F_BBRV3" = "true" ] && FEATURES="${FEATURES}BBRv3+"
           [ "$F_DS" = "true" ] && FEATURES="${FEATURES}DS+"
           [ "$F_USBA" = "true" ] && FEATURES="${FEATURES}USBA+"
           [ "$F_NTSYNC" = "true" ] && FEATURES="${FEATURES}NTSync+"
@@ -1890,6 +1896,7 @@ jobs:
           USE_BBG: ${{ inputs.use_bbg || (github.event_name == 'schedule' && true) || false }}
           USE_DS: ${{ inputs.use_ds || (github.event_name == 'schedule' && true) || false }}
           USE_NET: ${{ inputs.use_net || (github.event_name == 'schedule' && true) || false }}
+          USE_BBRV3: ${{ inputs.use_bbrv3 || false }}
           USE_NTSYNC: ${{ inputs.use_ntsync || (github.event_name == 'schedule' && true) || false }}
           USE_PTRACE: ${{ inputs.use_ptrace || (github.event_name == 'schedule' && true) || false }}
           USE_UNICODE: ${{ inputs.use_unicode || (github.event_name == 'schedule' && true) || false }}

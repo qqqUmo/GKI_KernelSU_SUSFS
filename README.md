@@ -27,7 +27,7 @@ The kernel replaces the stock kernel in the crDroid ROM — flash it after the R
 - **NoMount** — mount metamodule (shipped with the release)
 - **KProfiles** — [beakthoven/Kprofiles](https://github.com/beakthoven/Kprofiles) driver (`CONFIG_KPROFILES=y`); pairs with the KProfiles app built into the crDroid ROM (Settings > Battery > KProfiles)
 - **Baseband Guard** — partition protection
-- **Networking** — WireGuard, BBR, IPSet, CIFS
+- **Networking** — WireGuard, IPSet, CIFS, BBRv3 + PLB (`CONFIG_TCP_CONG_BBR3`, default `bbr3`)
 - **Performance** and **Misc baseline** — TMPFS xattr/ACL, OVERLAY_FS, KALLSYMS_ALL, etc.
 - **DroidSpaces**, **USB Arsenal**, **NTSync**
 
@@ -49,7 +49,7 @@ The kernel replaces the stock kernel in the crDroid ROM — flash it after the R
 | Keep stock KMI generation suffix | checked |
 | commit_mode | **latest** |
 | Root Flavor | **KernelSU-Next** |
-| SUSFS, NoMount, Baseband Guard, Networking, DroidSpaces, USB Arsenal, NTSync, Ptrace Patch, Unicode Fix, **KProfiles**, Misc baseline | checked |
+| **BBRv3** (tick this next to Networking), SUSFS, NoMount, Baseband Guard, Networking, DroidSpaces, USB Arsenal, NTSync, Ptrace Patch, Unicode Fix, **KProfiles**, Misc baseline | checked |
 | Performance | checked |
 | Render release notes preview only | unchecked |
 
@@ -68,7 +68,7 @@ The crDroid ROM workflow (`qqqUmo/crdroid_android`) attaches the newest `5.15.*-
 
 1. Flash the ROM first (dirty flash keeps /data).
 2. Flash `...-AnyKernel3.zip` right after it in recovery (OrangeFox) — the ROM zip overwrites the boot image, so the kernel has to be flashed again after every ROM update.
-3. Open the KernelSU-Next manager; KProfiles needs this kernel, then Settings > Battery > KProfiles.
+3. Open the KernelSU-Next manager; KProfiles needs this kernel, then Settings > Battery > KProfiles. For the manager, the `-spoofed-` APK from the release is the one that hides better (spoofed package/signature); it pairs with SUSFS.
 
 ---
 

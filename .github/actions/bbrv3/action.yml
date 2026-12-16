@@ -92,6 +92,12 @@ runs:
           echo "::warning title=bbrv3::CONFIG_TCP_CONG_BBR3 is not declared in this tree - the patch did not land, config skipped"
           exit 0
         fi
+        frag="${{ github.action_path }}/bbrv3.fragment"
+        if ! grep -qE '^[[:space:]]*config DEFAULT_BBR3' net/ipv4/Kconfig; then
+          # The patch here has no DEFAULT_BBR3 choice: enable the algorithm only
+          # and leave the default congestion control alone.
+          frag=$(mktemp)
+          printf 'CONFIG_TCP_CONG_BBR3=y\n' > "$frag"
+        fi
         python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
-          "${{ github.action_path }}/bbrv3.fragment" \
-          --dest wild_defconfig.fragment --label bbrv3
+          "$frag" --dest wild_defconfig.fragment --label bbrv3
