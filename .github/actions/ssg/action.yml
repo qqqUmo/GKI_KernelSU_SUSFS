@@ -1,0 +1,60 @@
+name: 'Apply SSG I/O Scheduler'
+description: 'Apply the Samsung Generic mq I/O scheduler (topnotchfreaks 5.15 backport) and make it the default scheduler'
+inputs:
+  version:
+    description: 'Kernel config version (e.g., android13-5.15)'
+    required: true
+  kernel_version:
+    description: 'Kernel version (e.g., 5.15)'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Apply the SSG scheduler patches
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      env:
+        SSG_REPO: https://github.com/topnotchfreaks/kernel_msm-5.15/commit
+        SSG_ADD: 9d9b95849708fa627df29c6360cea72c95aa096f
+        SSG_PORT: 850ddd87e1c33594b5f1bb3ae410f7db8b3ec277
+      run: |
+        set -euo pipefail
+        if [ "${{ inputs.kernel_version }}" != "5.15" ]; then
+          echo "::warning title=ssg::SSG port is 5.15-only, skipping for ${{ inputs.version }}"
+          exit 0
+        fi
+        if grep -q 'config MQ_IOSCHED_SSG' block/Kconfig.iosched; then
+          echo "SSG already present"
+          exit 0
+        fi
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        curl -fsSL --retry 5 --retry-delay 5 -o "$tmp/ssg.patch" "$SSG_REPO/$SSG_ADD.patch"
+        curl -fsSL --retry 5 --retry-delay 5 -o "$tmp/ssg-port.patch" "$SSG_REPO/$SSG_PORT.patch"
+        git apply "$tmp/ssg.patch"
+        git apply "$tmp/ssg-port.patch"
+        # Upstream's patch carries an unrelated cmdline-parser.o line that has
+        # nothing to do with SSG and no source file in this tree.
+        sed -i '/cmdline-parser\.o/d' block/Makefile
+        grep -qF 'ssg-iosched.o' block/Makefile || \
+          { echo "::error title=ssg::block/Makefile has no ssg-iosched.o rule"; exit 1; }
+        grep -qF '"ssg"' block/elevator.c || \
+          { echo "::error title=ssg::block/elevator.c does not default to ssg"; exit 1; }
+        echo "[+] SSG I/O scheduler applied"
+
+    - name: Enable CONFIG_MQ_IOSCHED_SSG
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      run: |
+        set -euo pipefail
+        if [ "${{ inputs.kernel_version }}" != "5.15" ]; then
+          echo "::warning title=ssg::SSG port is 5.15-only, skipping config for ${{ inputs.version }}"
+          exit 0
+        fi
+        grep -qs 'config MQ_IOSCHED_SSG' block/Kconfig.iosched || \
+          { echo "ERROR: MQ_IOSCHED_SSG is not declared in block/Kconfig.iosched"; exit 1; }
+        frag="$RUNNER_TEMP/ssg.fragment"
+        printf 'CONFIG_MQ_IOSCHED_SSG=y\n' > "$frag"
+        python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
+          "$frag" --dest wild_defconfig.fragment --label ssg

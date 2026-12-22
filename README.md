@@ -28,6 +28,9 @@ The kernel replaces the stock kernel in the crDroid ROM — flash it after the R
 - **KProfiles** — [beakthoven/Kprofiles](https://github.com/beakthoven/Kprofiles) driver (`CONFIG_KPROFILES=y`); pairs with the KProfiles app built into the crDroid ROM (Settings > Battery > KProfiles)
 - **Baseband Guard** — partition protection
 - **Networking** — WireGuard, IPSet, CIFS, BBRv3 + PLB (`CONFIG_TCP_CONG_BBR3`, default `bbr3`)
+- **SSG I/O scheduler** — Samsung Generic scheduler, default mq scheduler (`CONFIG_MQ_IOSCHED_SSG=y`, 5.15)
+- **LZ4KD zram compressor** — Huawei LZ4KD, default zram compressor (`CONFIG_CRYPTO_LZ4KD=y`, `CONFIG_ZRAM_DEF_COMP="lz4kd"`)
+- **VPNHide Next** — built-in VPN-hiding driver, applied from the newest `vpnhide_next_backend` release at build time (`CONFIG_VPNHIDE=y`)
 - **Performance** and **Misc baseline** — TMPFS xattr/ACL, OVERLAY_FS, KALLSYMS_ALL, etc.
 - **DroidSpaces**, **USB Arsenal**, **NTSync**
 
@@ -49,7 +52,7 @@ The kernel replaces the stock kernel in the crDroid ROM — flash it after the R
 | Keep stock KMI generation suffix | checked |
 | commit_mode | **latest** |
 | Root Flavor | **KernelSU-Next** |
-| **BBRv3** (tick this next to Networking), SUSFS, NoMount, Baseband Guard, Networking, DroidSpaces, USB Arsenal, NTSync, Ptrace Patch, Unicode Fix, **KProfiles**, Misc baseline | checked |
+| **BBRv3** (tick this next to Networking), **SSG**, **LZ4KD**, **VPNHide**, SUSFS, NoMount, Baseband Guard, Networking, DroidSpaces, USB Arsenal, NTSync, Ptrace Patch, Unicode Fix, **KProfiles**, Misc baseline | checked |
 | Performance | checked |
 | Render release notes preview only | unchecked |
 
@@ -85,5 +88,7 @@ Built on the work of:
 - **Baseband-guard** — [vc-teahouse](https://github.com/vc-teahouse/Baseband-guard)
 - **DroidSpaces-OSS** — [ravindu644](https://github.com/ravindu644/Droidspaces-OSS)
 - **AnyKernel3** — [osm0sis](https://github.com/osm0sis/AnyKernel3)
+- **SSG I/O scheduler / LZ4KD** — [topnotchfreaks](https://github.com/topnotchfreaks/kernel_msm-5.15) (LZ4KD originally by Huawei)
+- **VPNHide Next** — [soranerai](https://github.com/soranerai/vpnhide_next) / [vpnhide_next_backend](https://github.com/soranerai/vpnhide_next_backend)
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full notices. Upstream docs and build internals: [WildKernels Wiki](https://github.com/WildKernels/GKI_KernelSU_SUSFS/wiki) and [docs/build-from-fork.md](docs/build-from-fork.md).

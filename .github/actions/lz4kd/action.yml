@@ -1,0 +1,60 @@
+name: 'Integrate LZ4KD'
+description: 'Apply the Huawei LZ4KD compression algorithm (topnotchfreaks import) and make it the default zram compressor'
+inputs:
+  version:
+    description: 'Kernel config version (e.g., android13-5.15)'
+    required: true
+  kernel_version:
+    description: 'Kernel version (e.g., 5.15)'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Apply the LZ4KD patches
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      env:
+        LZ4KD_PATCH_URL: https://github.com/topnotchfreaks/kernel_msm-5.15/commit/6164edc2e0c37085f61c596c498fd3a580a6c12b.patch
+      run: |
+        set -euo pipefail
+        if [ "${{ inputs.kernel_version }}" != "5.15" ]; then
+          echo "::warning title=lz4kd::LZ4KD patch targets 5.15, skipping for ${{ inputs.version }}"
+          exit 0
+        fi
+        if ! grep -qs 'config CRYPTO_LZ4KD' crypto/Kconfig; then
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL --retry 5 --retry-delay 5 -o "$tmp/lz4kd.patch" "$LZ4KD_PATCH_URL"
+          # lib/Kconfig in ACK 5.15-lts differs from the patch's base (it has
+          # ZSTD_COMPRESS between the LZ4 blocks), so that single hunk is
+          # applied by lz4kd_kconfig.py below; everything else applies as-is.
+          git apply --exclude=lib/Kconfig "$tmp/lz4kd.patch"
+          python3 "${{ github.workspace }}/.github/scripts/lz4kd_kconfig.py" lib
+        fi
+        grep -qs 'config CRYPTO_LZ4KD' crypto/Kconfig || \
+          { echo "::error title=lz4kd::crypto/Kconfig has no CRYPTO_LZ4KD"; exit 1; }
+        grep -qF 'lz4kd.o' crypto/Makefile || \
+          { echo "::error title=lz4kd::crypto/Makefile has no lz4kd.o rule"; exit 1; }
+        grep -qF '"lz4kd"' drivers/block/zram/zcomp.c || \
+          { echo "::error title=lz4kd::zram zcomp.c has no lz4kd backend"; exit 1; }
+        grep -qF 'lz4kd/' lib/Makefile || \
+          { echo "::error title=lz4kd::lib/Makefile has no lz4kd/ rule"; exit 1; }
+        echo "[+] LZ4KD applied"
+
+    - name: Make LZ4KD the default zram compressor
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      run: |
+        set -euo pipefail
+        if [ "${{ inputs.kernel_version }}" != "5.15" ]; then
+          echo "::warning title=lz4kd::LZ4KD is 5.15-only, skipping config for ${{ inputs.version }}"
+          exit 0
+        fi
+        python3 "${{ github.workspace }}/.github/scripts/lz4kd_kconfig.py" zram
+        grep -qs 'config ZRAM_DEF_COMP_LZ4KD' drivers/block/zram/Kconfig || \
+          { echo "::error title=lz4kd::zram Kconfig has no LZ4KD choice"; exit 1; }
+        frag="$RUNNER_TEMP/lz4kd.fragment"
+        printf 'CONFIG_CRYPTO_LZ4KD=y\n# CONFIG_ZRAM_DEF_COMP_LZORLE is not set\nCONFIG_ZRAM_DEF_COMP_LZ4KD=y\n' > "$frag"
+        python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
+          "$frag" --dest wild_defconfig.fragment --label lz4kd

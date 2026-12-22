@@ -1,0 +1,89 @@
+name: 'VPNHide Next (built-in)'
+description: 'Fetch the newest vpnhide_next_backend release and apply the in-tree VPNHide kernel patches'
+inputs:
+  version:
+    description: 'Kernel config version (e.g., android13-5.15)'
+    required: true
+  kernel_version:
+    description: 'Kernel version (e.g., 5.15)'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Resolve the newest backend release
+      id: resolve
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        repo=soranerai/vpnhide_next_backend
+        tag=$(gh api "repos/$repo/releases/latest" --jq '.tag_name // empty' 2>/dev/null || true)
+        if [ -z "$tag" ]; then
+          tag=$(git ls-remote --tags --refs "https://github.com/$repo.git" \
+            | awk '{print $2}' | sed 's|refs/tags/||' | sort -V | tail -1)
+        fi
+        [ -n "$tag" ] || { echo "::error title=vpnhide::Could not resolve a $repo release tag"; exit 1; }
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        echo "VPNHide Next backend release: $tag"
+
+    - name: Fetch the backend at the release tag
+      shell: bash
+      env:
+        VPN_TAG: ${{ steps.resolve.outputs.tag }}
+      run: |
+        set -euo pipefail
+        dest="$RUNNER_TEMP/vpnhide_next_backend"
+        rm -rf "$dest"
+        retry() {
+          local n=0
+          until [ "$n" -ge 5 ]; do "$@" && return 0; n=$((n + 1)); sleep 5; done
+          return 1
+        }
+        retry git clone --depth=1 --branch "$VPN_TAG" https://github.com/soranerai/vpnhide_next_backend.git "$dest"
+        echo "VPNHIDE_TAG=$VPN_TAG" >> "$GITHUB_ENV"
+        echo "VPNHIDE_COMMIT=$(git -C "$dest" rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+    - name: Apply VPNHide in-tree patches
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      env:
+        VPN_SRC: ${{ runner.temp }}/vpnhide_next_backend
+        VPN_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        case "$VPN_VERSION" in
+          android12-5.10|android13-5.10|android13-5.15|android14-5.15|android14-6.1|android15-6.6|android16-6.12|android17-6.18) ;;
+          *)
+            echo "::warning title=vpnhide::No VPNHide profile for $VPN_VERSION, skipping"
+            exit 0
+            ;;
+        esac
+        bash "$VPN_SRC/kpatch/scripts/apply.sh" "$PWD" "$VPN_VERSION"
+        grep -qF 'security/vpnhide/Kconfig' security/Kconfig || \
+          { echo "::error title=vpnhide::security/Kconfig does not source security/vpnhide/Kconfig"; exit 1; }
+        grep -qF 'CONFIG_VPNHIDE' security/Makefile || \
+          { echo "::error title=vpnhide::security/Makefile does not build vpnhide"; exit 1; }
+        echo "[+] VPNHide Next ${VPNHIDE_TAG} (${VPNHIDE_COMMIT}) applied for ${VPN_VERSION}"
+
+    - name: Enable CONFIG_VPNHIDE
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      env:
+        VPN_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        case "$VPN_VERSION" in
+          android12-5.10|android13-5.10|android13-5.15|android14-5.15|android14-6.1|android15-6.6|android16-6.12|android17-6.18) ;;
+          *)
+            echo "::warning title=vpnhide::No VPNHide profile for $VPN_VERSION, skipping config"
+            exit 0
+            ;;
+        esac
+        grep -rqs 'config VPNHIDE' security/vpnhide/Kconfig || \
+          { echo "ERROR: security/vpnhide/Kconfig is missing"; exit 1; }
+        frag="$RUNNER_TEMP/vpnhide.fragment"
+        printf 'CONFIG_VPNHIDE=y\n' > "$frag"
+        python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
+          "$frag" --dest wild_defconfig.fragment --label vpnhide

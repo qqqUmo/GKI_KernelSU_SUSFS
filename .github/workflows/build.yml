@@ -394,6 +394,27 @@ jobs:
         if: contains(inputs.feature_set, 'KProfiles') || inputs.feature_set == 'All'
         uses: ./.github/actions/kprofiles
 
+      - name: Apply SSG I/O Scheduler
+        if: contains(inputs.feature_set, 'SSG') || inputs.feature_set == 'All'
+        uses: ./.github/actions/ssg
+        with:
+          version: ${{ inputs.version }}
+          kernel_version: ${{ inputs.kernel_version }}
+
+      - name: Integrate LZ4KD (zram)
+        if: contains(inputs.feature_set, 'LZ4KD') || inputs.feature_set == 'All'
+        uses: ./.github/actions/lz4kd
+        with:
+          version: ${{ inputs.version }}
+          kernel_version: ${{ inputs.kernel_version }}
+
+      - name: Integrate VPNHide Next (built-in)
+        if: contains(inputs.feature_set, 'VPNHide') || inputs.feature_set == 'All'
+        uses: ./.github/actions/vpnhide
+        with:
+          version: ${{ inputs.version }}
+          kernel_version: ${{ inputs.kernel_version }}
+
       # DISABLED: the BPF stack (BTF + eBPF + FUSE-BPF) is off until there is a
       # concrete need for it. Most of it is already in stock GKI (BPF_SYSCALL,
       # DEBUG_INFO_BTF, FUSE_FS are =y on 5.15+), so the action was mainly adding
