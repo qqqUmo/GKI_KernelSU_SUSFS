@@ -64,7 +64,7 @@ The kernel replaces the stock kernel in the crDroid ROM — flash it after the R
 
 Built with **Release Type = CI** (artifacts only, no release)? Then run **Actions → Release From Run → Run workflow** with that run's `source_run_id` and `release_type = Release/Pre-Release` to publish its artifacts without rebuilding.
 
-The crDroid ROM workflow (`qqqUmo/crdroid_android`) attaches the newest `5.15.*-android13-*-KernelSU-Next-AnyKernel3.zip` from the latest release here to every new ROM release automatically.
+The crDroid ROM workflow (`qqqUmo/crdroid_android`) attaches the newest `5.15.*-android13-*-KernelSU-Next-AnyKernel3.zip` from the latest release here to every new ROM release automatically. When a new kernel release `r<N>` is published, `sync-rom-kernel` dispatches `qqqUmo/crdroid_android` (`repository_dispatch` event `kernel-released`), whose `Sync latest kernel into ROM releases` workflow replaces the kernel zip in every published `topaz-*` ROM release right away (a 6-hour schedule is the fallback).
 
 ---
 

@@ -2011,6 +2011,34 @@ jobs:
           done
           exit "$failed"
 
+  sync-rom-kernel:
+    # Keep the kernel zip in published crDroid ROM releases in step with the
+    # newest kernel release instead of waiting for the next ROM build. The
+    # ROM repo's sync-kernel.yml workflow handles the repository_dispatch:
+    # it replaces the AnyKernel3 asset in every published topaz-* release.
+    needs: release
+    if: >-
+      always() &&
+      needs.release.result == 'success' &&
+      github.event_name == 'workflow_dispatch' &&
+      !inputs.test_release_notes &&
+      (inputs.release_type == 'Release' || inputs.release_type == 'Pre-Release')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger crDroid ROM kernel sync
+        env:
+          SYNC_TOKEN: ${{ secrets.ROM_SYNC_TOKEN }}
+          KERNEL_TAG: ${{ needs.release.outputs.new_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SYNC_TOKEN:-}" ]; then
+            echo "::warning title=rom-sync::ROM_SYNC_TOKEN secret is not set; skipping ROM release kernel sync"
+            exit 0
+          fi
+          printf '{"event_type":"kernel-released","client_payload":{"kernel_release":"%s"}}' "$KERNEL_TAG" \
+            | GH_TOKEN="$SYNC_TOKEN" gh api -X POST repos/qqqUmo/crdroid_android/dispatches --input -
+          echo "Triggered crDroid ROM kernel sync for kernel release $KERNEL_TAG"
+
   notes-preview:
     if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.ENABLE_SCHEDULED_BUILDS == 'true'))
     needs: [resolve-sources, build-android12-5-10, build-android13-5-10, build-android13-5-15, build-android14-5-15, build-android14-6-1, build-android15-6-6, build-android16-6-12, build-android17-6-18]
