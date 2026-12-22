@@ -2015,7 +2015,7 @@ jobs:
     # Keep the kernel zip in published crDroid ROM releases in step with the
     # newest kernel release instead of waiting for the next ROM build. The
     # ROM repo's sync-kernel.yml workflow handles the repository_dispatch:
-    # it replaces the AnyKernel3 asset in every published topaz-* release.
+    # it replaces the AnyKernel3 asset in the latest published topaz-* release.
     needs: release
     if: >-
       always() &&
