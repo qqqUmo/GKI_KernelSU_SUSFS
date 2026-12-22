@@ -48,7 +48,7 @@ The kernel replaces the stock kernel in the crDroid ROM — flash it after the R
 | Kernel Version | **5.15.x-android13** |
 | Patch date | **lts** |
 | ARM64 page size | **4k** |
-| Kernel Branding | **Tapas** |
+| Kernel Branding | fixed to **Tapas** (the workflow input was removed to stay under GitHub's 25-input limit for `workflow_dispatch`) |
 | Keep stock KMI generation suffix | checked |
 | commit_mode | **latest** |
 | Root Flavor | **KernelSU-Next** |
