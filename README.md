@@ -60,6 +60,7 @@ The kernel replaces the stock kernel in the crDroid ROM — flash it after the R
    - `5.15.<sublevel>-android13-lts-KernelSU-Next-AnyKernel3.zip` — the kernel to flash
    - KernelSU-Next manager APKs
    - `NoMount-Metamodule-*.zip`
+   - `vpnhide-bridge.zip` and `vpnhide.apk` — VPNHide Next userspace (module + manager app) from the same release tag as the built-in VPNHide backend
 
 Built with **Release Type = CI** (artifacts only, no release)? Then run **Actions → Release From Run → Run workflow** with that run's `source_run_id` and `release_type = Release/Pre-Release` to publish its artifacts without rebuilding.
 
@@ -72,6 +73,14 @@ The crDroid ROM workflow (`qqqUmo/crdroid_android`) attaches the newest `5.15.*-
 1. Flash the ROM first (dirty flash keeps /data).
 2. Flash `...-AnyKernel3.zip` right after it in recovery (OrangeFox) — the ROM zip overwrites the boot image, so the kernel has to be flashed again after every ROM update.
 3. Open the KernelSU-Next manager; KProfiles needs this kernel, then Settings > Battery > KProfiles. For the manager, the `-spoofed-` APK from the release is the one that hides better (spoofed package/signature); it pairs with SUSFS.
+
+### VPNHide Next userspace
+
+VPNHide Next is built into the kernel (kpatch), so it needs the matching userspace pieces from the same release — do **not** flash `vpnhide-kmod-*.zip`, that is the loadable-module backend for stock kernels:
+
+1. Flash `vpnhide-bridge.zip` in the KernelSU-Next manager and reboot. It runs the daemon and applies your app rules to `/dev/vpnhide_ctrl`; its version matches the built-in backend.
+2. Install `vpnhide.apk`, enable it as a module for **System Framework** in LSPosed, and reboot.
+3. Open **VPNHide Next** → Diagnostics to confirm the built-in backend is detected and the bridge loaded, then pick the target apps.
 
 ### Hiding the kernel name (uname spoof via SUSFS)
 

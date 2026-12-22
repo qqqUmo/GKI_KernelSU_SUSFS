@@ -720,6 +720,85 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  package-vpnhide-userspace:
+    # The kernel carries the VPNHide Next backend built in (kpatch). The
+    # userspace side is needed to actually use it: vpnhide-bridge.zip is the
+    # KernelSU/Magisk module that applies the configured rules to
+    # /dev/vpnhide_ctrl at boot (and runs the daemon), vpnhide.apk is the
+    # manager app that also has to be enabled as an LSPosed module for System
+    # Framework. The bridge has to match the built-in backend version, so both
+    # are taken from the vpnhide_next release with the same tag as the newest
+    # vpnhide_next_backend release the kernel build resolves.
+    if: "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && !inputs.test_release_notes"
+    env:
+      VPNHIDE_WANTED: ${{ inputs.use_vpnhide || (github.event_name == 'schedule' && true) || false }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve the VPNHide Next userspace release
+        id: resolve
+        if: env.VPNHIDE_WANTED == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=soranerai/vpnhide_next_backend
+          tag=$(gh api "repos/$repo/releases/latest" --jq '.tag_name // empty' 2>/dev/null || true)
+          if [ -z "$tag" ]; then
+            tag=$(git ls-remote --tags --refs "https://github.com/$repo.git" \
+              | awk '{print $2}' | sed 's|refs/tags/||' | sort -V | tail -1)
+          fi
+          [ -n "$tag" ] || { echo "::error title=vpnhide::Could not resolve a $repo release tag"; exit 1; }
+          # vpnhide_next publishes the userspace side (bridge + APK) under the
+          # same tag as the backend. Fail rather than fall back to a mismatched
+          # build: the bridge checks the built-in driver at boot.
+          if ! gh api "repos/soranerai/vpnhide_next/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "::error title=vpnhide::No soranerai/vpnhide_next release for backend tag $tag yet"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "VPNHide Next userspace release: $tag"
+
+      - name: Download VPNHide Next userspace assets
+        if: env.VPNHIDE_WANTED == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VPN_TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p vpnhide-userspace
+          gh release download "$VPN_TAG" --repo soranerai/vpnhide_next \
+            --pattern 'vpnhide-bridge.zip' --pattern 'vpnhide.apk' \
+            --dir vpnhide-userspace --clobber
+
+      - name: Verify VPNHide Next userspace assets
+        if: env.VPNHIDE_WANTED == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          z=vpnhide-userspace/vpnhide-bridge.zip
+          a=vpnhide-userspace/vpnhide.apk
+          [ -s "$z" ] && [ -s "$a" ] || { echo "ERROR: missing VPNHide userspace asset" >&2; ls -la vpnhide-userspace >&2; exit 1; }
+          unzip -l "$z" | grep -Eq ' module\.prop$' || { echo "ERROR: bridge zip has no module.prop" >&2; exit 1; }
+          mod_ver=$(unzip -p "$z" module.prop | awk -F= '/^version=/{print $2; exit}')
+          if [ "$mod_ver" != "${{ steps.resolve.outputs.tag }}" ]; then
+            echo "ERROR: bridge version '$mod_ver' does not match backend tag '${{ steps.resolve.outputs.tag }}'" >&2
+            exit 1
+          fi
+          unzip -l "$a" | grep -q 'AndroidManifest\.xml' || { echo "ERROR: vpnhide.apk is not a valid APK" >&2; exit 1; }
+          unzip -tq "$a" >/dev/null || { echo "ERROR: vpnhide.apk failed zip integrity check" >&2; exit 1; }
+          echo "VPNHide userspace ready: bridge $mod_ver ($(du -h "$z" | cut -f1)) + APK ($(du -h "$a" | cut -f1))"
+
+      - name: Upload VPNHide Next userspace
+        if: env.VPNHIDE_WANTED == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: VPNHide-Next-Userspace
+          path: vpnhide-userspace/
+          if-no-files-found: error
+          compression-level: 0
+
   build-android12-5-10:
     needs:
       - resolve-sources
@@ -1453,6 +1532,7 @@ jobs:
       - build-android16-6-12
       - build-android17-6-18
       - build-nomount-module
+      - package-vpnhide-userspace
       - publish-manager-artifacts
       - notes-preview
 
@@ -1818,6 +1898,38 @@ jobs:
           fi
           echo "NoMount metamodule artifact: ${name}.zip"
 
+      - name: Download VPNHide Next userspace assets
+        if: inputs.use_vpnhide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          name=VPNHide-Next-Userspace
+          artifact_id=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=${name}" \
+            --jq '.artifacts[0].id // empty' || true)
+          if [ -z "$artifact_id" ]; then
+            echo "ERROR: use_vpnhide is true but no ${name} artifact is present" >&2
+            exit 1
+          fi
+          tmp=$(mktemp)
+          unpack=$(mktemp -d)
+          gh api "repos/${{ github.repository }}/actions/artifacts/${artifact_id}/zip" > "$tmp"
+          unzip -q "$tmp" -d "$unpack"
+          for f in vpnhide-bridge.zip vpnhide.apk; do
+            src=$(find "$unpack" -type f -name "$f" | head -1 || true)
+            if [ -z "$src" ]; then
+              echo "ERROR: ${name} artifact has no ${f}" >&2
+              unzip -l "$tmp" >&2
+              exit 1
+            fi
+            cp "$src" "release-assets/$f"
+          done
+          rm -rf "$tmp" "$unpack"
+          unzip -l release-assets/vpnhide-bridge.zip | grep -Eq ' module\.prop$'
+          unzip -l release-assets/vpnhide.apk | grep -q 'AndroidManifest\.xml'
+          echo "VPNHide Next userspace assets: vpnhide-bridge.zip + vpnhide.apk"
+
       - name: Zip AnyKernel3 for Release
         run: |
           set -e
@@ -1990,7 +2102,7 @@ jobs:
       needs.resolve-sources.result == 'success' &&
       needs.notes-preview.result == 'success' &&
       (github.event_name == 'schedule' || inputs.release_type == 'Nightly')
-    needs: [notes-preview, resolve-sources]
+    needs: [notes-preview, resolve-sources, package-vpnhide-userspace]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2083,6 +2195,35 @@ jobs:
           gh api "repos/${{ github.repository }}/actions/artifacts/${artifact_id}/zip" > "release-assets/${name}.zip"
           echo "NoMount metamodule artifact: ${name}.zip"
 
+      - name: Download VPNHide Next userspace assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VPNHIDE_WANTED: ${{ inputs.use_vpnhide || (github.event_name == 'schedule' && true) || false }}
+        run: |
+          set -euo pipefail
+          if [ "$VPNHIDE_WANTED" != "true" ]; then
+            echo "VPNHide not enabled; skipping userspace assets"
+            exit 0
+          fi
+          mkdir -p release-assets
+          name=VPNHide-Next-Userspace
+          artifact_id=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=${name}" \
+            --jq '.artifacts[0].id // empty' || true)
+          if [ -z "$artifact_id" ]; then
+            echo "No ${name} artifact in this run; continuing without VPNHide userspace assets"
+            exit 0
+          fi
+          tmp=$(mktemp)
+          unpack=$(mktemp -d)
+          gh api "repos/${{ github.repository }}/actions/artifacts/${artifact_id}/zip" > "$tmp"
+          unzip -q "$tmp" -d "$unpack"
+          for f in vpnhide-bridge.zip vpnhide.apk; do
+            src=$(find "$unpack" -type f -name "$f" | head -1 || true)
+            [ -n "$src" ] && cp "$src" "release-assets/$f" || echo "WARNING: ${name} artifact has no ${f}"
+          done
+          rm -rf "$tmp" "$unpack"
+          echo "VPNHide Next userspace assets: $(ls release-assets/vpnhide-* 2>/dev/null | tr '\n' ' ')"
+
       - name: Zip artifacts for Release
         run: |
           set -e
@@ -2092,7 +2233,7 @@ jobs:
             rm -f "$zip_name"
             (cd "$dir" && zip -r -q -9 "../$(basename "$zip_name")" .)
           done
-          find release-assets -maxdepth 1 -name "*.zip" 2>/dev/null | wc -l | xargs -I{} echo "{} zips ready"
+          find release-assets -maxdepth 1 \( -name "*.zip" -o -name "*.apk" \) 2>/dev/null | wc -l | xargs -I{} echo "{} assets ready"
 
       - name: Replace nightly prerelease
         env:
@@ -2118,7 +2259,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
-          files=(release-assets/*.zip)
+          files=(release-assets/*.zip release-assets/*.apk)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "No kernel artifacts this run; nightly published with notes only."
             exit 0
