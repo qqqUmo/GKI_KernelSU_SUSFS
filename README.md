@@ -73,6 +73,16 @@ The crDroid ROM workflow (`qqqUmo/crdroid_android`) attaches the newest `5.15.*-
 2. Flash `...-AnyKernel3.zip` right after it in recovery (OrangeFox) — the ROM zip overwrites the boot image, so the kernel has to be flashed again after every ROM update.
 3. Open the KernelSU-Next manager; KProfiles needs this kernel, then Settings > Battery > KProfiles. For the manager, the `-spoofed-` APK from the release is the one that hides better (spoofed package/signature); it pairs with SUSFS.
 
+### Hiding the kernel name (uname spoof via SUSFS)
+
+The kernel reports `5.15.227-android13-...-Tapas` in `uname -r`. SUSFS has built-in uname spoofing (`CONFIG_KSU_SUSFS_SPOOF_UNAME` is enabled in this build). Run this as root (the `ksu_susfs` tool is installed by the SUSFS module, normally `/data/adb/ksu/bin/ksu_susfs`), or put it in a module's `service.sh`:
+
+```sh
+ksu_susfs set_uname '5.15.148-android13-8-00004-ge488687c12ef-ab11838684' '#1 SMP PREEMPT Tue May 14 09:27:18 UTC 2024'
+```
+
+`ksu_susfs set_uname default default` restores the real strings. Only the `uname()` syscall release/version are spoofed at runtime; `/proc/config.gz` already serves the stock GKI config (stock-config). BRENE's `config_spoof_uname` sets the same strings, so use one or the other.
+
 ---
 
 ## Credits
